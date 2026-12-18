@@ -379,7 +379,6 @@ class CuOptServiceSelfHostClient:
                 self.verify = self_signed_cert
             else:
                 self.verify = True
-        self.loggedbytes = 0
 
         # Allow port to be passed as None or "" for cases where the service
         # name is exported from kubernetes (for example) and the port is
@@ -421,12 +420,13 @@ class CuOptServiceSelfHostClient:
             err += f"\nreqId: {reqId}"
         return err, complete
 
-    def _get_logs(self, reqId, logging_callback):
+    def _get_logs(self, reqId, logging_callback, frombyte=0):
+        # Returns the log offset to pass on the next call for this reqId.
         if logging_callback is None or not callable(logging_callback):
-            return
+            return frombyte
         try:
             headers = {"Accept": self.accept_type.value}
-            params = {"frombyte": self.loggedbytes}
+            params = {"frombyte": frombyte}
             response = requests.get(
                 self.log_url + f"/{reqId}",
                 verify=self.verify,
@@ -437,7 +437,7 @@ class CuOptServiceSelfHostClient:
 
             # File has not been created yet
             if response.status_code == 404:
-                return
+                return frombyte
 
             response = self._get_response(response)
             if "error" in response:
@@ -445,10 +445,11 @@ class CuOptServiceSelfHostClient:
 
             elif response["log"]:
                 logging_callback(response["log"])
-                self.loggedbytes = response["nbytes"]
+                frombyte = response["nbytes"]
 
         except requests.exceptions.HTTPError as e:
             log.debug(str(e))
+        return frombyte
 
     def _get_incumbents(self, reqId, incumbent_callback):
         if incumbent_callback is None or not callable(incumbent_callback):
@@ -491,12 +492,13 @@ class CuOptServiceSelfHostClient:
         done = threading.Event()
 
         def poll_for_logs(reqId, logging_callback, done):
+            frombyte = 0
             while not done.is_set():
-                self._get_logs(reqId, logging_callback)
+                frombyte = self._get_logs(reqId, logging_callback, frombyte)
                 time.sleep(1)
             # Issue one more call in case logs showed up
             # during sleep
-            self._get_logs(reqId, logging_callback)
+            self._get_logs(reqId, logging_callback, frombyte)
 
         def start_log_thread(reqId):
             t = threading.Thread(
