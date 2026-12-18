@@ -63,7 +63,9 @@ def validate_fleet_data(
             "No fleet data to update. The set_fleet_data endpoint must be called for the update_fleet_data endpoint to become active",  # noqa
         )
 
-    if vehicle_locations and min(min(vehicle_locations)) < 0:
+    if vehicle_locations and any(
+        loc < 0 for pair in vehicle_locations for loc in pair
+    ):
         return (
             False,
             "Fleet locations represent index locations and must be greater than or equal to 0",  # noqa
@@ -169,7 +171,11 @@ def validate_fleet_data(
                 return res
 
     if vehicle_break_durations is not None:
-        if min(min(vehicle_break_durations)) < 0:
+        if any(
+            duration < 0
+            for durations in vehicle_break_durations
+            for duration in durations
+        ):
             return (
                 False,
                 "Vehicle break duration must be greater than or equal to 0",

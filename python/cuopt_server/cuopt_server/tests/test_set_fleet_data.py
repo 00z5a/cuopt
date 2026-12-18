@@ -176,6 +176,55 @@ def test_validate_fleet_data_single_vehicle():
     assert msg == "Valid Fleet Data"
 
 
+def _validate_fleet(**overrides):
+    args = dict(
+        vehicle_ids=None,
+        vehicle_locations=[[0, 0], [0, 0]],
+        capacities=None,
+        vehicle_time_windows=None,
+        vehicle_breaks=None,
+        vehicle_break_time_windows=None,
+        vehicle_break_durations=None,
+        vehicle_break_locations=None,
+        vehicle_types=None,
+        vehicle_types_dict={},
+        vehicle_order_match=None,
+        skip_first_trips=None,
+        drop_return_trips=None,
+        min_vehicles=None,
+        vehicle_max_costs=None,
+        vehicle_max_times=None,
+        vehicle_fixed_costs=None,
+    )
+    args.update(overrides)
+    return validate_fleet_data(**args)
+
+
+# A negative location is rejected even when it is not in the
+# lexicographically smallest pair (no server required)
+def test_validate_fleet_data_negative_location_in_later_vehicle():
+    is_valid, msg = _validate_fleet(vehicle_locations=[[1, 1], [2, -2]])
+    assert is_valid is False
+    assert msg == (
+        "Fleet locations represent index locations and must be greater "
+        "than or equal to 0"
+    )
+
+
+# A negative break duration is rejected even when it is not in the
+# lexicographically smallest break dimension (no server required)
+def test_validate_fleet_data_negative_break_duration_in_later_dimension():
+    is_valid, msg = _validate_fleet(
+        vehicle_break_time_windows=[
+            [[1, 2], [1, 2]],
+            [[3, 4], [3, 4]],
+        ],
+        vehicle_break_durations=[[1, 1], [2, -1]],
+    )
+    assert is_valid is False
+    assert msg == "Vehicle break duration must be greater than or equal to 0"
+
+
 # Test validation error when multiple cost matrices set without vehicle types
 def test_invalid_vehicle_types(cuoptproc):  # noqa
     matrix_data = {
